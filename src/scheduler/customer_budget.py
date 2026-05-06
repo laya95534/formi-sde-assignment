@@ -3,13 +3,9 @@ from threading import Lock
 
 
 class CustomerBudgetManager:
-    """
-    Prevents one customer from consuming all LLM capacity.
-
-    Each customer receives a reserved token quota.
-    """
 
     def __init__(self):
+
         self.customer_limits = {
             "default": 20000,
         }
@@ -23,14 +19,17 @@ class CustomerBudgetManager:
         customer_id: str,
         token_limit: int,
     ):
-        self.customer_limits[customer_id] = token_limit
+        with self.lock:
+            self.customer_limits[customer_id] = token_limit
 
     def can_consume(
         self,
         customer_id: str,
         estimated_tokens: int,
     ) -> bool:
+
         with self.lock:
+
             current_usage = self.customer_usage[customer_id]
 
             limit = self.customer_limits.get(
@@ -47,11 +46,19 @@ class CustomerBudgetManager:
         customer_id: str,
         estimated_tokens: int,
     ) -> bool:
+
         with self.lock:
-            if not self.can_consume(
+
+            current_usage = self.customer_usage[customer_id]
+
+            limit = self.customer_limits.get(
                 customer_id,
-                estimated_tokens,
-            ):
+                self.customer_limits["default"],
+            )
+
+            if (
+                current_usage + estimated_tokens
+            ) > limit:
                 return False
 
             self.customer_usage[customer_id] += estimated_tokens
@@ -63,7 +70,9 @@ class CustomerBudgetManager:
         customer_id: str,
         estimated_tokens: int,
     ):
+
         with self.lock:
+
             self.customer_usage[customer_id] = max(
                 0,
                 self.customer_usage[customer_id] - estimated_tokens,
